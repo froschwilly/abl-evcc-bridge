@@ -107,6 +107,21 @@ CP_NO_CAR_RAW = 620
 # Mit True meldet das Skript in diesem Fall B ("verbunden, laedt nicht").
 REPORT_LOCKED_C_AS_B = True
 
+# Ladeunterbrechung beim Sperren waehrend einer laufenden Ladung:
+# Ohne sie bleibt ein Tesla nach dem Sperren im Zustand C bei 0 A ("Wird
+# geladen 0/0 A" in der App), bis man dort stoppt oder abzieht. Mit True folgt
+# auf das Sperren "!n 30" (Zustand A', Fahrzeug wird nicht erkannt),
+# INTERRUPT_PAUSE Sekunden Pause und "!n 31". Bei gesetztem Flag wartet das
+# Fahrzeug danach in B1 (Zustand 0012, Tesla-App: "Ladegeraet nicht bereit /
+# Laden gestoppt"), evcc bleibt bei "verbunden". Beim naechsten Freigeben
+# startet der getestete Tesla von selbst wieder (nach ca. 30 s).
+# Getestet mit einem Tesla: 7 s (im Skript) und ca. 10 s (von Hand). Kuerzere
+# Pausen sind ungetestet. enable(false) dauert rund INTERRUPT_PAUSE + 2 s, der
+# evcc-timeout fuer das Skript muss deutlich groesser sein (getestet: 15s).
+# Auf False stellen, wenn ein Fahrzeug darauf unerwartet reagiert.
+INTERRUPT_ON_STOP = True
+INTERRUPT_PAUSE = 7.0   # Sekunden zwischen "!n 30" und "!n 31"
+
 # Debug-Log: protokolliert jeden enable/maxcurrent-Aufruf mit Zeitstempel,
 # damit sich live nachvollziehen lässt, was evcc dem Skript tatsächlich
 # schickt (z.B. per "tail -f /tmp/abl_evcc_debug.log"). Kann bei Bedarf
@@ -341,6 +356,12 @@ def cmd_status():
     status = STATE_MAP.get(code, "F")
     if code is not None and code not in STATE_MAP:
         _debug_log(f"unbekannter Zustandscode {code} -> Status F")
+    if INTERRUPT_ON_STOP and code == "0017":
+        # A' wird von diesem Skript nur kurz gesetzt. Bleibt es stehen (z.B.
+        # wegen eines Abbruchs zwischen "30" und "31"), hier beenden, sonst
+        # sieht evcc nie wieder ein Fahrzeug.
+        _debug_log("Zustand A' (0017) bleibt stehen -> !n 31")
+        send_cmd("31")
     if code == "0012":
         # Bei gesetztem Flag bleibt 0012 nach dem Abstecken stehen. Die
         # CP-Spannung zeigt das Abstecken trotzdem (ca. 12 V statt 9 V).
@@ -419,26 +440,39 @@ def cmd_enable(enable):
             _debug_log(f"enable(True): vorgemerkter Strom {pwm} bleibt erhalten")
         send_cmd("28")
     else:
+        # Nur bei laufender Ladung (Zustand C/D) unterbrechen; vor dem Sperren
+        # pruefen, da sich der Zustand danach nicht mehr eindeutig ablesen laesst.
+        charging = INTERRUPT_ON_STOP and STATE_MAP.get(query_state_code()) == "C"
         send_cmd("27")
         send_cmd("12", FORBIDDEN_CODE)
+        if charging:
+            _debug_log("enable(False) waehrend der Ladung -> Ladeunterbrechung (30, Pause, 31)")
+            try:
+                send_cmd("30")
+                time.sleep(INTERRUPT_PAUSE)
+            finally:
+                send_cmd("31")
 
 
 def cmd_maxcurrent(amps):
     """Setzt den Ladestrom.
 
+    evcc sendet maxcurrent nur, wenn es laden will (Strom >= Mindeststrom),
+    beim Start einer Ladung zuerst maxcurrent, danach enable(true). Der Strom
+    wird deshalb immer gesetzt:
+
     - Flag gelöscht: normal setzen.
-    - Flag gesetzt (gesperrt): Meldet das Modul gerade Zustand C (laufende
-      oder 'hängende' Ladung nach dem Sperren), wird NICHTS gesetzt - sonst
-      würde die Ladung wieder anlaufen. In allen anderen Zuständen (A, B,
-      0012) wird der Zielstrom vorgemerkt (das Flag verhindert den Start),
-      damit cmd_enable(True) ihn übernimmt.
+    - Flag gesetzt (gesperrt, z.B. Wechsel von "Stop" zu "Schnell"): Der
+      Zielstrom wird trotzdem gesetzt (vorgemerkt), damit cmd_enable(True)
+      ihn übernimmt. Ein Fahrzeug, das nach dem Sperren noch im Zustand C
+      hängt, läuft dadurch mit diesem Strom wieder an - das ist dann
+      gewollt, denn evcc gibt unmittelbar danach frei. (Eine frühere Fassung
+      ignorierte maxcurrent im hängenden C; dadurch blieb "Schnell" nach
+      "Stop" bei 6 A stehen, weil evcc den Wert nicht erneut sendet.)
     - Flag-Abfrage ungültig: nichts tun."""
     flag = query_break_flag()
     _debug_log(f"maxcurrent({amps}) aufgerufen, Flag={flag}")
     if flag is None:
-        return
-    if flag and STATE_MAP.get(query_state_code()) == "C":
-        _debug_log("gesperrt und Zustand C -> Strom nicht gesetzt")
         return
     send_cmd("12", amps_to_pwm_code(amps))
 
