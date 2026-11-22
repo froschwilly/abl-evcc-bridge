@@ -7,7 +7,7 @@
 - **Nur einphasig getestet.** Alles hier wurde ausschließlich im einphasigen Betrieb (6–32 A) entwickelt und getestet. Eine Phasenumschaltung (1↔3-phasig) wird vom Skript nicht unterstützt und wurde nicht getestet. Wer dreiphasig lädt, muss Stromgrenzen, PWM-Berechnung und die evcc-Phaseneinstellung selbst anpassen und prüfen.
 - **Workaround ohne Gewähr, ohne Support.** Dies ist ein privat erarbeiteter Workaround für eine seit Jahren nicht mehr offiziell unterstützte Hardware-Kombination. Bereitstellung „wie besehen“ (as-is), ohne Garantie auf Funktion, Sicherheit oder Vollständigkeit und ohne Zusage auf laufende Unterstützung. Nutzung auf eigene Verantwortung. Es geht um eine 230-V-Ladeanwendung; Arbeiten an der Installation gehören in die Hand einer Elektrofachkraft.
 - **Getestet:** Mit der aktuellen Skriptversion funktionieren in evcc „Smart“ (mit und ohne „Dauerhaft laden“), „Aus“ und „Schnell“. Beim Anstecken bleibt die Box gesperrt, bis evcc sie freigibt. Einzelheiten im Abschnitt „Empfohlener Betrieb“.
-- Diese Doku soll dir Wochen an Fehlersuche ersparen. Sie ersetzt nicht das eigene Verständnis der Hardware. Für dieses Modul ist ein nativer evcc-Treiber in Arbeit (offener Pull Request #33644 im evcc-Repository, Stand November 2026). Sobald er in einer evcc-Version enthalten ist, ist er dieser Bridge vorzuziehen.
+- Diese Doku soll dir Wochen an Fehlersuche ersparen. Sie ersetzt nicht das eigene Verständnis der Hardware. Für dieses Modul gibt es inzwischen einen nativen evcc-Treiber (Pull Request #33644, am 30. September 2026 in den Hauptzweig übernommen). Ob er in deiner evcc-Version enthalten ist, steht in den Release Notes. Laut PR-Beschreibung braucht er ein Sponsor-Token. Diese Bridge ist eine Alternative für ältere evcc-Versionen oder wenn kein Sponsor-Token genutzt werden soll (nach meinem Kenntnisstand, bitte selbst prüfen).
 
 ## Getestete Umgebung
 
@@ -36,7 +36,7 @@ evcc (Raspberry Pi)
                                           └─ RS485 (A/B/M) ──> ABL-EVCC-Modul in der Wallbox
 ```
 
-evcc ruft das Skript pro Aktion kurz auf (`status`, `enabled`, `enable`, `maxcurrent`). Das Skript baut den ABL-Befehl, schickt ihn per TCP, liest die Antwort und gibt das Ergebnis auf stdout aus. Es soll möglichst schlank bleiben, enthält aber einige Ausgleiche für Eigenheiten des Moduls (siehe „Verhalten des Skripts“).
+evcc ruft das Skript pro Aktion kurz auf (`status`, `enabled`, `enable`, `maxcurrent`). Das Skript baut den ABL-Befehl, schickt ihn per TCP, liest die Antwort und gibt das Ergebnis auf stdout aus. Es hält die Logik klein, gleicht aber einige Eigenheiten des Moduls aus (siehe „Verhalten des Skripts“).
 
 **Wichtig: Es darf nur einen RS485-Master geben.** Der Bus verträgt nur einen Sender. War die Box vorher an einem Datenlogger angeschlossen, muss dieser vom Bus getrennt sein.
 
@@ -69,9 +69,9 @@ Erster Test (Firmware abfragen):
 ```
 printf '!1 01\r\n' | nc 192.168.1.91 552
 >1 01 V2.3
-^C
 ```
-Nach der Antwort, hier >1 01 V2.3, mit Strg+C abbrechen um auf den Prompt zurückzukehren.
+
+Mit `nc -q1` beendet sich `nc` nach der Antwort von selbst, wenn die nc-Variante das unterstützt. Sonst mit Strg+C abbrechen oder (printf '!1 01\\r\\n'; sleep 1) | nc 192.168.1.91 552 verwenden.
 
 ## Das Protokoll in Kürze
 
@@ -115,7 +115,7 @@ python3 /usr/local/bin/abl_evcc_bridge.py current       # ca. 10.02
 python3 /usr/local/bin/abl_evcc_bridge.py enable false
 ```
 
-`maxcurrent` wird bewusst ignoriert, solange die Box gesperrt ist (Flag gesetzt, siehe „Verhalten des Skripts“). Beim manuellen Testen also immer erst `enable true`.
+`maxcurrent` setzt den Strom auch bei gesperrter Box (er wird vorgemerkt, siehe „Verhalten des Skripts“). Beim manuellen Testen zuerst `enable true`.
 
 ## evcc-Konfiguration
 
@@ -150,7 +150,7 @@ Hinweise:
 
 - `maxcurrentmillis` (Ladestrom mit Nachkommastellen) braucht eine evcc-Version, die den Float-Setter für das script-Plugin enthält (Pull Request #33426). Ältere Versionen melden beim Speichern `invalid plugin source for type float: script`. Dann den `maxcurrentmillis`-Block weglassen, evcc regelt dann in ganzen Ampere.
 - Wer evcc über eine `evcc.yaml` konfiguriert, trägt dieselben Schlüssel unter `chargers:` mit `type: custom` ein.
-- Das Aktualisierungsintervall (Konfiguration → Regelverhalten, Standard 30 s) bestimmt, wie schnell evcc nachregelt. evcc rät von Werten unter 10 s ab. Die timeout-Werte stehen bewusst auf 15 s, weil das Skript bei Übertragungsfehlern jeden Befehl bis zu dreimal versucht.
+- Das Aktualisierungsintervall (Konfiguration → Regelverhalten, Standard 30 s) bestimmt, wie schnell evcc nachregelt. evcc rät von Werten unter 10 s ab. Die timeout-Werte stehen bewusst auf 15 s, weil das Skript bei Übertragungsfehlern jeden Befehl bis zu dreimal versucht. Außerdem dauert enable bei der Ladeunterbrechung mehrere Sekunden (mit 7 s Pause etwa 9 s).
 
 ### Statuszuordnung
 
@@ -165,8 +165,8 @@ Hinweise:
 
 - `status`: meldet A/B/C/F aus dem Zustandscode. Zustand 0012 (Fahrzeug erkannt, Flag gesetzt) wird als B gemeldet, bei einer CP-Spannung ab etwa 10,5 V (`!1 07` ab 620) als A (abgesteckt). Zustand C/D bei gesetztem Flag und PWM `0999` (hängendes C nach dem Sperren) wird als B gemeldet (Schalter `REPORT_LOCKED_C_AS_B`).
 - `enable true`: behält einen bereits vorgemerkten Zielstrom, sonst setzt es den Mindeststrom (6 A), und löscht danach das bBreakCharge-Flag (`!1 28`). Die Reihenfolge verhindert, dass ein wartendes Fahrzeug mit einem ungültigen Stromwert startet.
-- `enable false`: setzt zuerst das Flag (`!1 27`, verhindert neue Ladestarts) und dann PWM `0999` (stoppt eine laufende Ladung, das Flag allein tut das nicht).
-- `maxcurrent x`: setzt den Strom entsprechend, begrenzt auf 6–32 A. Bei gesetztem Flag wird der Strom nur vorgemerkt, wenn das Modul nicht gerade Zustand C meldet (sonst würde eine hängende Ladung wieder anlaufen). evcc sendet beim Start zuerst `maxcurrent` und dann `enable`, im Modus „Schnell“ nur einmal. Ohne Vormerken blieb die Ladung bei 6 A hängen. Bei ungültiger Flag-Abfrage passiert nichts.
+- `enable false`: setzt zuerst das Flag (`!1 27`, verhindert neue Ladestarts) und dann PWM `0999` (stoppt eine laufende Ladung, das Flag allein tut das nicht). Bei laufender Ladung (Zustand C) folgt danach die Ladeunterbrechung (!1 30, Pause von 7 Sekunden, !1 31; Schalter INTERRUPT\_ON\_STOP und INTERRUPT\_PAUSE): Das Fahrzeug fällt in B1 zurück und wartet, die Tesla-App zeigt „Ladegerät nicht bereit“. Bleibt A' versehentlich stehen, beendet es der nächste Status-Abruf.
+- `maxcurrent x`: setzt den Strom entsprechend, begrenzt auf 6–32 A. Bei gesetztem Flag wird der Strom trotzdem gesetzt und so vorgemerkt, auch bei einem hängenden C (die Ladung läuft dann mit diesem Strom an, was beim Wechsel von „Stop“ zu „Schnell“ gewünscht ist). evcc sendet beim Start zuerst `maxcurrent` und dann `enable`, im Modus „Schnell“ nur einmal. Ohne Vormerken blieb die Ladung bei 6 A hängen. Bei ungültiger Flag-Abfrage passiert nichts.
 - `enabled`: liest das Flag direkt aus dem Modul (`!1 29`): gelöscht = `true`, gesetzt = `false`. Es gibt keine Statusdatei. Bei ungültiger Antwort beendet sich das Skript mit Fehler, evcc überspringt dann den Abruf.
 - Übertragung: Jeder Befehl wird bis zu dreimal versucht. Eine Antwort wird nur akzeptiert, wenn sie zum Funktionscode passt, Störzeichen davor oder dazwischen werden ignoriert. Gleichzeitige Aufrufe laufen nacheinander (Sperrdatei `/tmp/abl_evcc_bus.lock`).
 - Jeder `enable`/`maxcurrent`-Aufruf wird mit Zeitstempel (UTC) in `/tmp/abl_evcc_debug.log` protokolliert (`tail -f` zum Mitlesen). `/tmp` wird beim Neustart geleert.
@@ -188,7 +188,7 @@ Ohne das Flag bot das Modul einem neu angesteckten Fahrzeug den zuletzt gesetzte
 - Nach dem Sperren meldet das Modul noch minutenlang Zustand C, obwohl kaum Strom fließt („hängendes C“). evcc würde „disabled but charging“ melden und zwischen `enable(true)` und `enable(false)` pendeln. Das Skript meldet C deshalb als B, solange das Flag gesetzt und PWM `0999` ist.
 - Bei gesetztem Flag bleibt der Zustand 0012 nach dem Abstecken stehen. Das Skript prüft dann die CP-Spannung und meldet bei etwa 12 V den Zustand A (abgesteckt).
 
-**Testergebnisse** (Tesla, einphasig, Stand 11.11.2026):
+**Testergebnisse** (Tesla, einphasig, Stand 20.11.2026):
 
 | Szenario | Ergebnis |
 | --- | --- |
@@ -200,24 +200,22 @@ Ohne das Flag bot das Modul einem neu angesteckten Fahrzeug den zuletzt gesetzte
 | Während der Ladung auf „Aus“ | Leistung fällt auf etwa 8 W, Status wechselt auf B, keine Warnung |
 | evcc-Neustart bei laufender Ladung | unkritisch |
 
-**Wichtig:** Das Flag überlebt einen Stromausfall der Box. Wer das Skript abschaltet oder evcc entfernt, muss es mit `!1 28` löschen, sonst startet kein Fahrzeug mehr. Nach dem Abstecken springt evcc selbst auf seinen Standardmodus zurück (Einstellung im Ladepunkt).
+**Wichtig:** Das Flag überlebt einen Stromausfall der Box. Wer das Skript abschaltet oder evcc entfernt, muss es mit `!1 28` löschen, sonst startet kein Fahrzeug mehr. Nach dem Abstecken springt evcc selbst auf seinen Standardmodus zurück (Einstellung im Ladepunkt). Das Sperren während der Ladung mit Ladeunterbrechung (Pausen von 5, 7 und 10 Sekunden getestet) stoppt den Tesla sauber („Ladegerät nicht bereit“), beim Freigeben startet er nach etwa 30 Sekunden von selbst, auch im Modus „Schnell“ mit 32 A. Zwei Tesla-Eigenheiten: Lädt er trotz 32 A am Modul nur mit weniger (Tesla-App z. B. „10/32 A“), hat er seinen Ladestrom nach Sitzungen mit niedrigem Strom selbst begrenzt. Dann in der Tesla-App den Ladestrom wieder hochsetzen. Und sehr viele Stopps und Starts in kurzer Zeit können dazu führen, dass der Tesla die Ladung verweigert („AC-Laden nicht möglich – das System wird es in Kürze erneut versuchen“). Abstecken und später erneut versuchen löste es.
 
 ## Bekannte Eigenheiten
 
 - **evcc-Warnung `charger logic error: disabled but charging` bzw. `charger out of sync`.** Sie trat mit der reinen PWM-Sperre bei jeder Pause auf, weil das Modul nach dem Sperren noch minutenlang C meldete. Mit der aktuellen Skriptversion meldet das Skript dieses hängende C als B, die Warnung und das Pendeln entfallen (in den Tests vom 11.11. keine Warnung). Bei älteren Skriptversionen oder mit `REPORT_LOCKED_C_AS_B = False` kann sie weiter auftreten.
 - **Tesla-App: „Kommunikation mit Ladeausrüstung abgebrochen“** beim harten Unterbrechen der Ladung (z. B. Wechsel nach Zustand A'). Beobachtet, harmlos.
-- **Tesla-App zeigt „Wird geladen“ bei 0/0 A, evcc „Verbunden“ mit etwa 8 W**. Wird während der Ladung gesperrt (zu wenig Überschuss, „Aus“ oder „Stop“), bleibt das Fahrzeug im Zustand C mit 0 A. Es beendet die Sitzung nicht von selbst. Erst „Ladevorgang stoppen“ in der Fahrzeug-App oder das Abstecken beendet sie.
+- **Tesla-App zeigt „Wird geladen“ bei 0/0 A**, obwohl nichts fließt. Ohne die Ladeunterbrechung (INTERRUPT\_ON\_STOP = False) bleibt das Fahrzeug nach dem Sperren im Zustand C mit 0 A (CP-Spannung etwa 6 V). Die App zeigt deshalb weiter „Wird geladen“, auch wenn evcc „Verbunden“ mit etwa 8 W anzeigt. Auch ein „Stopp“ in evcc ändert daran nichts. Erst „Ladevorgang stoppen“ in der Tesla-App und das Abstecken beenden die Sitzung. Mit der Ladeunterbrechung (Standard) wird das Fahrzeug stattdessen gestoppt und wartet in B1, die App zeigt „Ladegerät nicht bereit“.
 - **`ERR` in Antworten** wurde beim manuellen Testen während laufender evcc-Abfragen beobachtet (siehe Hinweis zu mehreren TCP-Clients). Das Skript wertet es nicht aus.
-- **Renault Zoe Q210 (Erfahrungswert des Autors ab 2013, mit diesem Skript nicht getestet):** Dieses Fahrzeug startet die Ladung erst ab etwa 8 A einphasig bzw. 13 A dreiphasig. Wer so ein Fahrzeug hat, stellt in evcc den Mindeststrom entsprechend höher ein.
-Zur Sperre per bBreakCharge-Flag: Eine Zoe wachte 2014 nach dem Löschen des Flags nicht von selbst wieder auf, erst die Folge !1 30 / !1 31 brachte sie zum Laden. Der Tesla startet nach dem Löschen von selbst. Wie sich andere Fahrzeuge verhalten, ist ungeklärt. 
- 
+- **Renault Zoe Q210 (Erfahrungswert des Autors ab 2013, mit diesem Skript nicht getestet):** Dieses Fahrzeug startet die Ladung erst ab etwa 8 A einphasig bzw. 13 A dreiphasig. Wer so ein Fahrzeug hat, stellt in evcc den Mindeststrom entsprechend höher ein. Mit gesetztem bBreakCharge-Flag wachte die Zoe 2014 nach dem Löschen des Flags nicht von selbst wieder auf, erst die Folge !1 30 / !1 31 brachte sie zum Laden. Der getestete Tesla startet dagegen von selbst. Bei anderen Fahrzeugen ist das offen.
 - **Feine Stromschritte** gibt es nur mit `maxcurrentmillis` (siehe evcc-Konfiguration).
 
 ## Sackgassen – das musst du nicht nochmal probieren
 
 1. **TCP-Gateway eines vorhandenen Datenloggers als Brücke:** funktioniert nur, solange dessen eigene Ladeautomatik aktiv ist, dann Doppelsteuerung (siehe oben).
 2. **Modbus-Gateway im Adapter:** verwirft die ASCII-Befehle.
-3. **Pause über Zustand A' (`!1 30` / `!1 31`):** Das Modul bleibt in A', bis per RS485 `!1 31` kommt, und kehrt beim Abstecken nicht von selbst nach A zurück. Im evcc-Betrieb meldet das Skript dann „nicht verbunden“, und evcc gibt einen Ladepunkt ohne Fahrzeug nie wieder von selbst frei. In meinen Tests startete die Ladung erst nach manuellem `!1 31`, auch bei reichlich Überschuss. Auch eine Variante, die erst nach längerer Sperrdauer nach A' wechselt, hatte dieses Problem. A' funktioniert nur, wenn dieselbe Instanz pausiert und wieder aufweckt, wie es bei einer eigenen Zeitsteuerung (Pause bei Sonnenuntergang, Fortsetzung bei Sonnenaufgang) funktionierte.
+3. **Pause über Zustand A' (`!1 30` / `!1 31`):** Das Modul bleibt in A', bis per RS485 `!1 31` kommt, und kehrt beim Abstecken nicht von selbst nach A zurück. Im evcc-Betrieb meldet das Skript dann „nicht verbunden“, und evcc gibt einen Ladepunkt ohne Fahrzeug nie wieder von selbst frei. In meinen Tests startete die Ladung erst nach manuellem `!1 31`, auch bei reichlich Überschuss. Auch eine Variante, die erst nach längerer Sperrdauer nach A' wechselt, hatte dieses Problem. A' funktioniert nur, wenn dieselbe Instanz pausiert und wieder aufweckt, wie es bei einer eigenen Zeitsteuerung (Pause bei Sonnenuntergang, Fortsetzung bei Sonnenaufgang) funktionierte. Als kurze Unterbrechung innerhalb eines einzigen Skriptaufrufs (INTERRUPT\_ON\_STOP) ist A' dagegen brauchbar.
 4. **Sperren nur per PWM `0999`:** wirkt nur in den Zuständen C und D (sonst ERR) und hebt den vom Modul gemeldeten Zustand nicht aus C heraus (siehe „Empfohlener Betrieb“).
 
 ## Zum Vergleich: wie macht es ein nativ unterstützter Charger?
