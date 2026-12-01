@@ -7,8 +7,8 @@
 - **Nur einphasig getestet.** Alles hier wurde ausschließlich im einphasigen Betrieb (6–32 A) entwickelt und getestet. Eine Phasenumschaltung (1↔3-phasig) wird vom Skript nicht unterstützt und wurde nicht getestet. Wer dreiphasig lädt, muss Stromgrenzen, PWM-Berechnung und die evcc-Phaseneinstellung selbst anpassen und prüfen.
 - **Workaround ohne Gewähr, ohne Support.** Dies ist ein privat erarbeiteter Workaround für eine seit Jahren nicht mehr offiziell unterstützte Hardware-Kombination. Bereitstellung „wie besehen“ (as-is), ohne Garantie auf Funktion, Sicherheit oder Vollständigkeit und ohne Zusage auf laufende Unterstützung. Nutzung auf eigene Verantwortung. Es geht um eine 230-V-Ladeanwendung; Arbeiten an der Installation gehören in die Hand einer Elektrofachkraft.
 - **Getestet:** Mit der aktuellen Skriptversion funktionieren in evcc „Smart“ (mit und ohne „Dauerhaft laden“), „Aus“ und „Schnell“. Beim Anstecken bleibt die Box gesperrt, bis evcc sie freigibt. Einzelheiten im Abschnitt „Empfohlener Betrieb“.
-- Diese Doku soll dir Wochen an Fehlersuche ersparen. Sie ersetzt nicht das eigene Verständnis der Hardware. Für dieses Modul gibt es inzwischen einen nativen evcc-Treiber (Pull Request #33644, am 30. September 2026 in den Hauptzweig übernommen). Ob er in deiner evcc-Version enthalten ist, steht in den Release Notes. Laut PR-Beschreibung braucht er ein Sponsor-Token. Diese Bridge ist eine Alternative für ältere evcc-Versionen oder wenn kein Sponsor-Token genutzt werden soll (nach meinem Kenntnisstand, bitte selbst prüfen).
-
+- Diese Doku soll dir Wochen an Fehlersuche ersparen. Sie ersetzt nicht das eigene Verständnis der Hardware. Für dieses Modul gab es einen nativen evcc-Treiber (PR #33644, am 30. September 2026 gemergt, später wieder zurückgenommen). Ein neuer PR (#36712, am 30. November 2026 noch ein Entwurf) soll ihn wieder einfügen und übernimmt Messwerte aus diesem Projekt. Ob und wann er in evcc landet, ist offen. Bis dahin ist diese Bridge der Weg, das Modul in evcc zu nutzen.
+ 
 ## Getestete Umgebung
 
 | Komponente | Stand |
