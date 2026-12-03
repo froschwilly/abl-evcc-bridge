@@ -235,7 +235,7 @@ Bei einem Tinkerforge WARP4 bleibt der Status bei angestecktem Fahrzeug ohne Üb
 
 ## Quellen und Dank
 
-- ABL-Sursum: Montage- und Bedienungsanleitung EVCC, Dok.-Nr. 03 0009 01 D. Das Dokument ist urheberrechtlich geschützt und nur noch in Archiven zu finden, z. B. über die Wayback Machine (web.archive.org/web/20160122105853/http://www.abl-sursum.com/global/downloads/bedienungsanleitungen/EVCC.pdf) oder bei manualslib (www.manualslib.de/manual/785244/Abl-Sursum-Evcc.html). Diese Doku gibt nur die für die Integration nötigen Fakten in eigenen Worten wieder.
+- ABL-Sursum: Montage- und Bedienungsanleitung EVCC, Dok.-Nr. 03 0009 01 D. Das Dokument ist urheberrechtlich geschützt und war zum Zeitpunkt der Tests bei manualslib (www.manualslib.de/manual/785244/Abl-Sursum-Evcc.html) zu finden. Diese Doku gibt nur die für die Integration nötigen Fakten in eigenen Worten wieder.
 - Herstellerhandbuch des Serialservers: Ebyte NT1-B User Manual V1.3 (Serialserver-Familie NA11x/NT).
 - evcc: Issue #33424 und Pull Request #33426 (Float-Setter für das script-Plugin), vom Maintainer innerhalb eines Tages umgesetzt. Vielen Dank dafür!
 
